@@ -24,7 +24,14 @@
   dune
   dream
   (dream-html
-   (>= 2.0.0)))
+   (>= 2.0.0))
+  eio
+  eio_main
+  caqti
+  caqti-eio
+  caqti-driver-postgresql
+  yojson
+  ppx_yojson_conv)
  (tags
   (topics "to describe" your project)))
 

@@ -1,3 +1,5 @@
+open Eio.Std
+
 let greet who =
   let open Dream_html in
   let open HTML in
@@ -34,10 +36,24 @@ let get_port () =
       8080
 
 let run () =
+  Eio_main.run @@ fun env ->
+  
+  (* Run database migrations on startup *)
+  (match Database.Migration.run_migrations ~env with
+  | Ok () -> Printf.printf "Database ready\n"
+  | Error err -> 
+      Printf.eprintf "Failed to setup database: %s\n" (Caqti_error.show err);
+      exit 1);
+
   Dream.run ~interface:"0.0.0.0" ~port:(get_port ())
   @@ Dream.logger
   @@ Dream.router
        [
          Dream.get "/" (fun _ ->
              Dream.html (greet "World" |> Dream_html.to_string));
+         
+         (* Todo API routes *)
+         Dream.get "/todos" (Controllers.Todo_controller.TodoController.get_todos env);
+         Dream.post "/todos" (Controllers.Todo_controller.TodoController.create_todo env);
+         Dream.delete "/todos/:id" (Controllers.Todo_controller.TodoController.delete_todo env);
        ]

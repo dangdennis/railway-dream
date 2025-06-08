@@ -1,8 +1,8 @@
 # Stage 1: Build the application
-FROM ocaml/opam:alpine-ocaml-5.1 as build
+FROM ocaml/opam:alpine-ocaml-5.3 as build
 
 # Install system dependencies
-RUN sudo apk add --update libev-dev openssl-dev
+RUN sudo apk add --update libev-dev openssl-dev postgresql-dev
 
 # Pull the latest OPAM repository updates
 RUN cd ~/opam-repository && git pull origin master && opam update
@@ -23,7 +23,7 @@ RUN opam exec -- dune build @install --profile=release
 FROM alpine:3.18 as run
 
 # Install runtime dependencies
-RUN apk add --update libev
+RUN apk add --update libev postgresql-libs
 
 # Copy the compiled binary from the build stage
 COPY --from=build /home/opam/_build/default/bin/main.exe /bin/server

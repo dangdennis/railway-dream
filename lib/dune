@@ -1,5 +1,6 @@
 (library
  (name app)
- (libraries dream dream-html))
+ (libraries dream dream-html eio eio_main caqti caqti-eio caqti-driver-postgresql yojson)
+ (preprocess (pps ppx_yojson_conv)))
 
 (include_subdirs qualified)

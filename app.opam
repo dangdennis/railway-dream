@@ -13,7 +13,14 @@ depends: [
   "ocaml"
   "dune" {>= "3.13"}
   "dream"
-  "dream-html" {= "2.0.0"}
+  "dream-html" {>= "2.0.0"}
+  "eio"
+  "eio_main"
+  "caqti"
+  "caqti-eio"
+  "caqti-driver-postgresql"
+  "yojson"
+  "ppx_yojson_conv"
   "odoc" {with-doc}
 ]
 build: [
