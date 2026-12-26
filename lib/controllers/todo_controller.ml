@@ -1,53 +1,37 @@
-module TodoController = struct
+module Todo = Models.Todo
+module Service = Services.Todo_service
 
-  let get_todos env request =
-    let body = Dream.body request in
-    match Services.Todo_service.TodoService.get_all_todos ~env with
-    | Ok todos ->
-        let json_todos = List.map Models.Todo.to_json todos in
-        let response_json = `List json_todos in
-        Dream.json (Yojson.Safe.to_string response_json)
-    | Error err ->
-        Dream.json ~status:`Internal_Server_Error 
-          (Yojson.Safe.to_string (`Assoc [("error", `String (Caqti_error.show err))]))
+let ( let* ) = Lwt.bind
+let json ?status value = Dream.json ?status (Yojson.Safe.to_string value)
 
-  let create_todo env request =
-    let body = Dream.body request in
-    try
-      let json = Yojson.Safe.from_string body in
-      let todo_data = Models.Todo.from_json json in
-      match Services.Todo_service.TodoService.create_todo ~env ~title:todo_data.title with
-      | Ok todo ->
-          let response_json = Models.Todo.to_json todo in
-          Dream.json ~status:`Created (Yojson.Safe.to_string response_json)
-      | Error err ->
-          Dream.json ~status:`Internal_Server_Error 
-            (Yojson.Safe.to_string (`Assoc [("error", `String (Caqti_error.show err))]))
-    with
-    | Yojson.Json_error msg ->
-        Dream.json ~status:`Bad_Request 
-          (Yojson.Safe.to_string (`Assoc [("error", `String ("Invalid JSON: " ^ msg))]))
-    | exn ->
-        Dream.json ~status:`Internal_Server_Error 
-          (Yojson.Safe.to_string (`Assoc [("error", `String (Printexc.to_string exn))]))
+let bad_request message =
+  json ~status:`Bad_Request (`Assoc [ ("error", `String message) ])
 
-  let delete_todo env request =
-    match Dream.param request "id" with
-    | id_str ->
-        (try
-          let id = int_of_string id_str in
-          match Services.Todo_service.TodoService.delete_todo ~env ~id with
-          | Ok () ->
-              Dream.json ~status:`No_Content "{}"
-          | Error err ->
-              Dream.json ~status:`Internal_Server_Error 
-                (Yojson.Safe.to_string (`Assoc [("error", `String (Caqti_error.show err))]))
-        with
-        | Failure _ ->
-            Dream.json ~status:`Bad_Request 
-              (Yojson.Safe.to_string (`Assoc [("error", `String "Invalid todo ID")]))
-        | exn ->
-            Dream.json ~status:`Internal_Server_Error 
-              (Yojson.Safe.to_string (`Assoc [("error", `String (Printexc.to_string exn))])))
+let query request operation respond =
+  let* result = Dream.sql request operation in
+  match result with
+  | Ok value -> respond value
+  | Error err ->
+      Dream.error (fun log ->
+          log "Todo query failed: %s" (Caqti.Error.show err));
+      json ~status:`Internal_Server_Error
+        (`Assoc [ ("error", `String "Database error") ])
 
-end
+let list request =
+  query request Service.list @@ fun todos ->
+  json (`List (List.map Todo.to_json todos))
+
+let create request =
+  let* body = Dream.body request in
+  match Todo.parse_title body with
+  | None -> bad_request "Expected a non-empty string title"
+  | Some title ->
+      query request (Service.create title) @@ fun todo ->
+      json ~status:`Created (Todo.to_json todo)
+
+let delete request =
+  match int_of_string_opt (Dream.param request "id") with
+  | Some id when id > 0 && id <= 2147483647 ->
+      query request (Service.remove id) @@ fun () ->
+      Dream.respond ~status:`No_Content ""
+  | _ -> bad_request "Invalid todo ID"

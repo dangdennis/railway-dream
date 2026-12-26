@@ -1,2 +1,3 @@
 (test
- (name app_test))
+ (name app_test)
+ (libraries app dream lwt.unix))

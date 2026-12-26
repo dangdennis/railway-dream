@@ -1,34 +1,19 @@
-# Stage 1: Build the application
-FROM ocaml/opam:alpine-ocaml-5.3 as build
+FROM ocaml/opam:debian-13-ocaml-5.5@sha256:e14c728f9bae325f919f1000c5b9c75e700355e5cf2cb16e2bd52e2592fffb1b AS build
 
-# Install system dependencies
-RUN sudo apk add --update libev-dev openssl-dev postgresql-dev
+RUN sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+    libev-dev libgmp-dev libpq-dev libssl-dev pkg-config
+WORKDIR /home/opam/app
+COPY --chown=opam:opam app.opam ./
+RUN opam repository set-url default https://opam.ocaml.org
+RUN opam install -y --deps-only --with-test . -j 4
 
-# Pull the latest OPAM repository updates
-RUN cd ~/opam-repository && git pull origin master && opam update
-
-WORKDIR /home/opam
-
-# Copy the project's opam file and install dependencies
-COPY --chown=opam:opam app.opam app.opam
-RUN opam install . --deps-only
-
-# Copy the rest of the application
 COPY --chown=opam:opam . .
+RUN opam exec -- dune build --profile release @install @runtest
 
-# Build the project
-RUN opam exec -- dune build @install --profile=release
-
-# Stage 2: Create the runtime image
-FROM alpine:3.18 as run
-
-# Install runtime dependencies
-RUN apk add --update libev postgresql-libs
-
-# Copy the compiled binary from the build stage
-COPY --from=build /home/opam/_build/default/bin/main.exe /bin/server
-
-# Make sure the server is executable
-RUN chmod +x /bin/server
-
-ENTRYPOINT ["/bin/server"]
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libev4t64 libgmp10 libpq5 libssl3t64 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /home/opam/app/_build/default/bin/main.exe /usr/local/bin/server
+USER nobody
+ENTRYPOINT ["/usr/local/bin/server"]
