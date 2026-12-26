@@ -3,3 +3,4 @@
 !lib/
 !dune-project
 !app.opam
+!test/

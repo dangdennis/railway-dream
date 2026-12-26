@@ -1,115 +1,91 @@
-# OCaml Dream Web Application Template
+# Railway Dream
 
-A production-ready OCaml Dream web framework template for Railway deployment. This template includes server-side HTML rendering with Tailwind CSS and HTMX, perfect for building modern interactive web applications.
+A small [Dream](https://github.com/camlworks/dream) server with a static HTML
+home page and a PostgreSQL todo API. The project pins OCaml **5.5.2** and
+Dream **2.0.0**. Dream manages the connection pool, Caqti runs parameterized
+queries, and Yojson handles JSON.
 
-## ✨ Features
+## Run with Docker Compose
 
-- **OCaml** with Dream web framework
-- **Server-side HTML rendering** with Dream-HTML
-- **Tailwind CSS** for styling
-- **HTMX** for dynamic interactions
-- **Docker** containerization for consistent deployment
-- **Production-ready** configuration with optimized builds
+From the repository root, run:
 
-## 🚀 One-Click Deploy
+```sh
+docker compose up --build
+```
 
-Deploy this template to Railway with a single click:
+Open [localhost:8080](http://localhost:8080). Compose waits for PostgreSQL 16
+to become healthy before starting the app. The app creates the `todos` table
+if missing and exits if setup fails. Stop with `docker compose down`. The
+named volume keeps your data between runs.
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.app/project?plugins=dream)
+## Develop locally
 
-## 🛠 Local Development
+Install [opam](https://ocaml.org/install), initialize it with `opam init` if
+needed, and install Make and Docker Compose. On Linux you need development
+headers for libev, OpenSSL, GMP and libpq, plus pkg-config. On macOS, make
+sure `pg_config` is on your PATH.
 
-### Prerequisites
-
-- OCaml (install from [ocaml.org](https://ocaml.org/install))
-- Opam package manager
-- Dune build system
-
-### Setup
-
-1. Clone the repository:
-```bash
-git clone <your-repo-url>
+```sh
+git clone https://github.com/dangdennis/railway-dream.git
 cd railway-dream
-```
-
-2. Install dependencies:
-```bash
-opam install . --deps-only
-```
-
-3. Build the project:
-```bash
-dune build
-```
-
-4. Run the server:
-```bash
-dune exec app
-```
-
-The server will start on `http://localhost:8080`
-
-### Development Commands
-
-Use the provided Makefile for common tasks:
-
-```bash
-# Start development server
-make dev
-
-# Build the project
+opam update
+opam switch create . ocaml-base-compiler.5.5.2 --no-install
+make install
 make build
-
-# Run tests
 make test
+docker compose up -d --wait db
+make start
 ```
 
-## 🐳 Docker
+Use `make dev` for watch mode. The Makefile runs Dune through `opam exec`
+in the local switch. Tests exercise routing and input validation without a
+database. To switch from the full Compose stack to a native server, stop
+the app container with `docker compose stop app` first.
 
-Build and run with Docker:
+| Variable | Default for native development |
+| --- | --- |
+| `PORT` | `8080` (also used for invalid ports) |
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:55432/postgres` |
 
-```bash
-docker build -t dream-app .
-docker run -p 8080:8080 dream-app
+The default credentials are for the local Compose database only. To use an
+existing database, set `DATABASE_URL` before starting the app and skip the
+Compose database command. The database must already exist.
+
+## Try the API
+
+```sh
+curl -i http://localhost:8080/todos
+curl -i -H 'Content-Type: application/json' \
+  -d '{"title":"Try Dream"}' http://localhost:8080/todos
+# Replace 1 with the id returned by POST.
+curl -i -X DELETE http://localhost:8080/todos/1
 ```
 
-## 🧪 Testing
+- `GET /todos` returns an array ordered by ID.
+- `POST /todos` requires a nonblank string title and returns `201` with
+  the new todo, for example `{"id":1,"title":"Try Dream","completed":false}`.
+- `DELETE /todos/:id` returns `204` with an empty body, including when the
+  ID is already absent. Invalid IDs and invalid create requests return `400`.
 
-Run the test suite:
+## Deploy to Railway
 
-```bash
-dune runtest
-```
+The sample API has no authentication. Anyone with access can list, create
+and delete todos. Add access controls before storing private data.
 
-## 📁 Project Structure
+1. Add a [PostgreSQL service](https://docs.railway.com/guides/postgresql)
+   to your Railway project.
+2. Add the GitHub repository as an app service. Railway detects the root
+   [Dockerfile](https://docs.railway.com/guides/dockerfiles), which builds
+   the executable and runs the tests.
+3. In the app service, set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}`,
+   replacing `Postgres` with the database service name. Railway supplies
+   `PORT`. The server binds to `0.0.0.0`.
+4. Deploy and generate a domain under Networking. Check `/` for the home
+   page and `/todos` for database access.
 
-```
-├── bin/             # Executable entry point
-├── lib/             # Main application code
-│   ├── app.ml      # Web server and routes
-│   └── dune        # Build configuration
-├── test/           # Test files
-├── Dockerfile      # Container configuration
-├── Makefile        # Development commands
-└── dune-project    # Project configuration
-```
+## Update dependencies
 
-## 🔧 Configuration
-
-The app is configured for Railway deployment with:
-
-- Environment-based port configuration
-- Production-optimized Docker builds
-- Automatic dependency management with Opam
-
-## 📚 Learn More
-
-- [Dream Documentation](https://aantron.github.io/dream/)
-- [OCaml Documentation](https://ocaml.org/docs)
-- [Dune Documentation](https://dune.build/)
-- [Railway Documentation](https://docs.railway.app)
-
-## 📄 License
-
-This template is available as open source under the terms of the [MIT License](LICENSE).
+Edit `dune-project` and run `opam exec -- dune build app.opam` to regenerate
+`app.opam`. Commit both files. When upgrading OCaml, also update the Docker
+builder tag and digest and the local switch command. Run `make install`,
+`make test` and `docker compose build app` after changing dependencies.
